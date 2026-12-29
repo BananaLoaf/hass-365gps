@@ -1,6 +1,5 @@
 [![HACS](https://img.shields.io/badge/HACS-Default-orange.svg)](https://hacs.xyz)
 [![version](https://img.shields.io/github/manifest-json/v/BananaLoaf/hass-365gps?filename=custom_components%2F365gps%2Fmanifest.json)](https://github.com/BananaLoaf/hass-365gps/releases/latest)
-[![HACS](https://img.shields.io/badge/dynamic/json?color=41BDF5&logo=home-assistant&label=integration%20usage&suffix=%20installs&cacheSeconds=15600&url=https://analytics.home-assistant.io/custom_integrations.json&query=$.365gps.total)
 
 [![stars](https://img.shields.io/github/stars/BananaLoaf/hass-365gps)](https://github.com/BananaLoaf/hass-365gps/stargazers)
 [![issues](https://img.shields.io/github/issues/BananaLoaf/hass-365gps)](https://github.com/BananaLoaf/hass-365gps/issues)
