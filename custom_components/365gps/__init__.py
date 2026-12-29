@@ -26,10 +26,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     api = _365GPSAPI(
         username=username,
         password=password,
-        session=async_create_clientsession(
-            hass,
-            verify_ssl=False,
-        ),
+        session=async_create_clientsession(hass),
     )
     coordinator = _365GPSDataUpdateCoordinator(api=api, hass=hass)
     await coordinator.async_config_entry_first_refresh()

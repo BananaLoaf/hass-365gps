@@ -2,6 +2,7 @@ from datetime import UTC, datetime, time
 from importlib import import_module
 
 import pytest
+import pytest_asyncio
 from homeassistant.exceptions import IntegrationError
 
 api_module = import_module("custom_components.365gps.api")
@@ -85,6 +86,11 @@ class TestSaving:
         assert str(saving)[22:26] == "0745"
 
 
+def assert_command_success(response):
+    assert isinstance(response, dict)
+    assert response.get("result") == "Y"
+
+
 @pytest.mark.asyncio
 @pytest.mark.flaky(reruns=5, reruns_exceptions=(TimeoutError,))
 class TestAPI:
@@ -92,19 +98,19 @@ class TestAPI:
     def api(self, credentials, session):
         return _365GPSAPI(credentials["username"], credentials["password"], session)
 
-    async def test_get_ilist(self, api):
-        result = await api.get_ilist()
-        assert isinstance(result, list)
-        if result:
-            device = result[0]
-            assert "imei" in device
-            assert "name" in device
-
-    async def test_get_ilist_returns_valid_device_structure(self, api):
-        result = await api.get_ilist()
-        if not result:
+    @pytest_asyncio.fixture
+    async def device(self, api):
+        devices = await api.get_ilist()
+        assert isinstance(devices, list)
+        if not devices:
             pytest.skip("No devices found")
-        device = result[0]
+        return devices[0]
+
+    async def test_get_ilist(self, device):
+        assert "imei" in device
+        assert "name" in device
+
+    async def test_get_ilist_returns_valid_device_structure(self, device):
         expected_keys = [
             "login",
             "imei",
@@ -129,22 +135,68 @@ class TestAPI:
         for key in expected_keys:
             assert key in device, f"Missing key: {key}"
 
-    async def test_get_sav(self, api):
-        result = await api.get_ilist()
-        if not result:
-            pytest.skip("No devices found")
-        imei = result[0]["imei"]
-        sav_result = await api.get_sav(imei)
+    async def test_get_sav(self, api, device):
+        sav_result = await api.get_sav(device["imei"])
         assert isinstance(sav_result, list)
 
-    async def test_set_utime(self, api):
-        result = await api.get_ilist()
-        if not result:
-            pytest.skip("No devices found")
-        imei = result[0]["imei"]
-        utime_result = await api.set_utime(imei, 60)
-        assert isinstance(utime_result, dict)
-        assert "result" in utime_result
+    async def test_set_utime(self, api, device):
+        imei = device["imei"]
+        original = int(device["sec"])
+        interval = 60 if original != 60 else 120
+
+        async def read_interval():
+            devices = await api.get_ilist()
+            return next(int(d["sec"]) for d in devices if d["imei"] == imei)
+
+        try:
+            utime_result = await api.set_utime(imei, interval)
+            assert isinstance(utime_result, dict)
+            assert "result" in utime_result
+            assert await read_interval() == interval
+        finally:
+            await api.set_utime(imei, original)
+            assert await read_interval() == original
+
+    @pytest.mark.flaky(reruns=0)
+    @pytest.mark.parametrize("method, mask", [("set_led", 1), ("set_speaker", 2)])
+    async def test_switch(self, api, device, method, mask):
+        imei = device["imei"]
+        original = bool(int(device["onoff"], 16) & mask)
+        command = getattr(api, method)
+
+        async def read_switch():
+            devices = await api.get_ilist()
+            current = next(d for d in devices if d["imei"] == imei)
+            return bool(int(current["onoff"], 16) & mask)
+
+        try:
+            response = await command(imei, not original)
+            assert await read_switch() != original
+            assert_command_success(response)
+        finally:
+            restored = await command(imei, original)
+            assert await read_switch() == original
+            assert_command_success(restored)
+
+    @pytest.mark.flaky(reruns=0)
+    async def test_set_sav(self, api, device):
+        imei = device["imei"]
+
+        async def read_saving():
+            settings = await api.get_sav(imei)
+            return settings[0]["saving"]
+
+        original = await read_saving()
+        changed = Saving(original)
+        changed.remote = not changed.remote
+        try:
+            _, response = await api.set_sav(imei, str(changed))
+            assert await read_saving() == str(changed)
+            assert_command_success(response)
+        finally:
+            _, restored = await api.set_sav(imei, original)
+            assert await read_saving() == original
+            assert_command_success(restored)
 
     @pytest.mark.skip
     async def test_get_notifications(self, api):
