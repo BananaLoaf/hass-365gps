@@ -3,7 +3,7 @@ name: Python Test API
 on:
   push:
     branches:
-      - 'master'
+      - '**'
   schedule:
     - cron: '30 8 * * 1'
       timezone: "Etc/UTC"
